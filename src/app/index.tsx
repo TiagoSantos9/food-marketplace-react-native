@@ -1,98 +1,169 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useState } from "react";
+import {
+  FlatList,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+import {
+  collection,
+  onSnapshot,
+  orderBy,
+  query,
+} from "firebase/firestore";
+
+import { db } from "../services/firebase";
+import AdCard from "../components/AdCard";
+import UserFilter from "../components/UserFilter";
+
+export default function Home() {
+  const [anuncios, setAnuncios] = useState<any[]>([]);
+  const [usuarios, setUsuarios] = useState<string[]>([]);
+  const [usuarioSelecionado, setUsuarioSelecionado] =
+    useState("Todos");
+
+  useEffect(() => {
+    const anunciosQuery = query(
+      collection(db, "anuncios"),
+      orderBy("dataCriacao", "desc")
     );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
+    const unsubscribeAnuncios = onSnapshot(
+      anunciosQuery,
+      (snapshot) => {
+        const lista: any[] = [];
+
+        snapshot.forEach((doc) => {
+          lista.push({
+            id: doc.id,
+            ...doc.data(),
+          });
+        });
+
+        setAnuncios(lista);
+      }
+    );
+
+    const unsubscribeUsuarios = onSnapshot(
+      collection(db, "usuarios"),
+      (snapshot) => {
+        const listaUsuarios: string[] = [];
+
+        snapshot.forEach((doc) => {
+          const dados = doc.data();
+
+          if (
+            dados.email &&
+            !listaUsuarios.includes(dados.email)
+          ) {
+            listaUsuarios.push(dados.email);
+          }
+        });
+
+        setUsuarios(listaUsuarios);
+      }
+    );
+
+    return () => {
+      unsubscribeAnuncios();
+      unsubscribeUsuarios();
+    };
+  }, []);
+
+  const anunciosFiltrados =
+    usuarioSelecionado === "Todos"
+      ? anuncios
+      : anuncios.filter(
+          (item) =>
+            item.usuarioEmail === usuarioSelecionado
+        );
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+    <View style={styles.container}>
+      {/* Cabeçalho */}
+      <View style={styles.header}>
+        <View style={{ width: 35 }} />
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+        <Text style={styles.logo}>
+          🍔 Food Marketplace
+        </Text>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
+        <TouchableOpacity
+          onPress={() => router.push("/profile")}
+        >
+          <Ionicons
+            name="person-circle"
+            size={36}
+            color="#ff6600"
           />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+        </TouchableOpacity>
+      </View>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+      {/* Filtro */}
+      <UserFilter
+        usuarios={usuarios}
+        usuarioSelecionado={usuarioSelecionado}
+        setUsuarioSelecionado={
+          setUsuarioSelecionado
+        }
+      />
+
+      {/* Lista de anúncios */}
+      <FlatList
+        data={anunciosFiltrados}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <AdCard
+            anuncio={item}
+            mostrarAcoes={false}
+          />
+        )}
+        contentContainerStyle={styles.lista}
+        ListEmptyComponent={
+          <Text style={styles.vazio}>
+            Nenhum anúncio encontrado
+          </Text>
+        }
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+    backgroundColor: "#F5F5F5",
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+
+  header: {
+    marginTop: 50,
+    marginBottom: 15,
+    paddingHorizontal: 15,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+
+  logo: {
+    fontSize: 22,
+    fontWeight: "bold",
+    color: "#ff6600",
   },
-  title: {
-    textAlign: 'center',
+
+  lista: {
+    padding: 15,
+    paddingBottom: 30,
   },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+
+  vazio: {
+    textAlign: "center",
+    marginTop: 50,
+    fontSize: 16,
+    color: "#666",
   },
 });
